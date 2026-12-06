@@ -80,6 +80,22 @@ claude mcp add --transport http notion --scope user https://mcp.notion.com/mcp
 
 Any server that needs a secret keeps it out of the repo: pass it with `-e KEY=value`, or reference an environment variable as `${KEY}` in a project `.mcp.json` (Claude Code expands it at launch). Verify with `claude mcp list`.
 
+### Troubleshooting: the Unity MCP goes dark after an update
+
+Some Unity MCP servers — the ai-game-developer plugin among them — don't run at user scope: the plugin runs a local HTTP server inside the open Editor and writes its own **project** `.mcp.json` into the Unity folder (`unity/.mcp.json`). Updating the Unity Editor or the plugin then drops the connection, with a specific symptom: `list_engine_instances` reports **"No engine instances are connected"** and only three tools load (`enroll_engine_plugin`, `list_engine_instances`, `select_engine_instance`). This is a **wrong-address** problem, not a broken account — re-enrolling is a red herring (`enroll_engine_plugin` just gets rejected).
+
+Cause: the plugin writes the live local endpoint (`http://localhost:<port>/p/<token>`, and the port and token change on every update) into `unity/.mcp.json`, but the `.mcp.json` Claude Code actually reads is the one at the **repo root** — and it still points at the old address (a cloud relay, or a stale port).
+
+Fix:
+
+1. Open the Unity project first, so the plugin rewrites a fresh `unity/.mcp.json`.
+2. Copy that file's local `url` into the root `.mcp.json`'s server entry (drop any cloud `headers`/Bearer — the local path carries the token).
+3. **Start a new Claude Code session.** Project MCP servers load only at session start, so you can't reconnect from inside the running one.
+
+Both `.mcp.json` are gitignored (they carry a token) — never commit or print them.
+
+If it still loads only the three tools after a new session, the plugin updated its core but left its extensions (animation / particlesystem / splines) on the old version, and the resulting compile error (e.g. `CS1061`) stops it serving. Bump those extensions to the line that matches the new core — don't downgrade the core — and restart Unity if the error sticks.
+
 ## Global vs project split
 
 Two scopes, both loaded automatically by Claude Code:
